@@ -34,6 +34,16 @@ img { display: block; max-width: 100%; }
 .dark { --fg: var(--sand); --muted: rgba(238,236,232,.62); --line: rgba(238,236,232,.14); --card: #141414; color: var(--fg); }
 .light { --fg: var(--ink); --muted: rgba(10,10,10,.62); --line: rgba(10,10,10,.14); --card: #fff; color: var(--fg); }
 
+/* the robot guide docks in a reserved margin lane so it never covers content (see RobotGuide.vue) */
+:root { --lane: 88px; }
+@media (min-width: 1000px) {
+  #about, #services, #work { padding-right: calc(var(--gutter) + var(--lane)); }
+  #experience, #awards { padding-left: calc(var(--gutter) + var(--lane)); }
+}
+
+/* small text on light sections gets a soft sand halo so the dark particles never blend into the letters */
+.light :is(.muted, .lead, .chapter, dt, dd, h3, .d, .aw b, .big) { text-shadow: 0 0 2px var(--sand), 0 0 5px var(--sand), 0 0 9px var(--sand); }
+
 .chapter { font-family: var(--mono); font-size: .8rem; letter-spacing: .04em; color: var(--muted); display: flex; align-items: center; gap: .75rem; margin-bottom: 2.5rem; }
 .chapter::before { content: ''; width: 2.5rem; height: 1px; background: currentColor; opacity: .5; }
 .h2 { font-size: clamp(2.25rem, 6vw, 5.5rem); font-weight: 300; line-height: 1.05; letter-spacing: -.035em; max-width: 18ch; }

@@ -14,6 +14,7 @@ import Dock from './components/Dock.vue'
 import ParticleField from './components/ParticleField.vue'
 import CursorDot from './components/CursorDot.vue'
 import ThemeBlend from './components/ThemeBlend.vue'
+import RobotGuide from './components/RobotGuide.vue'
 
 let lenis, raf
 onMounted(() => {
@@ -34,4 +35,5 @@ onUnmounted(() => { cancelAnimationFrame(raf); lenis?.destroy() })
   </main>
   <Contact />
   <Dock />
+  <RobotGuide />
 </template>

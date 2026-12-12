@@ -1,6 +1,6 @@
 <script setup>
 // WebGL particle system (three.js):
-//  1. the portrait is built from dots sized by brightness, sways at rest and leans to the pointer
+//  1. the portrait is built from fine stipple dots sized by brightness; it sways at rest and the pointer scatters nearby dots
 //  2. scrolling releases the dots into a drifting field that moves with the page
 //  3. near the footer the dots condense into the name
 import { ref, onMounted, onUnmounted } from 'vue'
@@ -14,7 +14,7 @@ const VERT = /* glsl */ `
   uniform vec3 uFrom;      // portrait: centre x, centre y (CSS px, y down), height px
   uniform vec3 uTo;        // name: centre x, centre y, width px
   uniform float uM;        // formation index 1..5, fractional while flowing between sections
-  uniform float uA, uB, uIntro, uTime, uScroll, uVel, uPR, uSpacing;
+  uniform float uA, uB, uIntro, uTime, uScroll, uVel, uPR, uSpacing, uDim;
   uniform vec2 uView, uMouse;
   uniform float uHover, uLens;
   attribute vec3 aFrom;    // x, y (portrait heights, y up), brightness
@@ -78,7 +78,7 @@ const VERT = /* glsl */ `
     idle.x += sin(aFrom.y * 16. - uTime * 1.8 + aSeed.z * 2.) * 1.4 * smoothstep(.1, .9, h);
     idle += (uMouse - uFrom.xy) / uView * (aFrom.z - .4) * 26. * uHover;
     pf += idle;
-    // pointer: dots are pushed out of a circle, leaving the photo behind them visible
+    // pointer: nearby dots are pushed aside and ease back
     vec2 d = pf - uMouse; float dl = length(d);
     float near = smoothstep(uLens * 1.3, uLens * .3, dl) * uHover;       // 1 at the pointer, 0 beyond ~1.3 radius
     vec2 dirp = normalize(d + (aSeed.xy - .5) * .6 + .0001);
@@ -111,17 +111,19 @@ const VERT = /* glsl */ `
     vec2 pos = mix(mix(pf, ff, ta), nf, tb);
     pos += dir * (sin(ta * 3.1416) + sin(tb * 3.1416)) * uView.y * .12;
 
-    float portraitSize = uSpacing * (.3 + aFrom.z * .45) * (1. - near * .35);
+    float portraitSize = uSpacing * (.2 + aFrom.z * .46) * (1. - near * .3);
     float fieldSize = fv.z * 1.12;
     float size = mix(mix(portraitSize, fieldSize, ta), 2.4, tb);
-    float fade = mix(.14, 1., smoothstep(-.5, -.1, aFrom.y));   // thin out the lower body
+    float fade = mix(.3, 1., smoothstep(-.5, -.05, aFrom.y));   // thin out the lower body
     float keep = step(aSeed.z, .52) * fv.w / .36;                              // only some dots stay in the drifting field
-    float alpha = mix(mix(fade * .55 * (1. - near * .96), .4 * keep, ta), .95, tb);
+    // shadows drop out (noisy threshold) so the face and hair read as light stipple, like an engraving
+    float lit = smoothstep(.0, .3, aFrom.z + (aSeed.z - .5) * .3);
+    float alpha = mix(mix(fade * .85 * lit * (1. - near * .6), .4 * keep, ta), .95, tb);
 
-    vAlpha = alpha;
+    vAlpha = alpha * uDim;                                   // quieter dots on light sections so small text stays readable
     vAcc = step(.965, fract(aSeed.x * 91.7 + aSeed.y * 13.1));
     gl_Position = vec4(pos.x / uView.x * 2. - 1., 1. - pos.y / uView.y * 2., 0., 1.);
-    gl_PointSize = max(size * uPR, 1.);
+    gl_PointSize = max(size * mix(1., .8, 1. - uDim) * uPR, 1.);
   }
 `
 const FRAG = /* glsl */ `
@@ -135,27 +137,6 @@ const FRAG = /* glsl */ `
   }
 `
 
-const PHOTO_VERT = /* glsl */ `
-  uniform vec3 uFrom; uniform vec2 uView; uniform float uAspect;
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    vec2 px = vec2(uFrom.x + (uv.x - .5) * uFrom.z * uAspect, uFrom.y + (.5 - uv.y) * uFrom.z);
-    gl_Position = vec4(px.x / uView.x * 2. - 1., 1. - px.y / uView.y * 2., 0., 1.);
-  }
-`
-const PHOTO_FRAG = /* glsl */ `
-  uniform sampler2D uTex; uniform vec2 uView, uMouse; uniform float uPR, uHover, uLens, uHide;
-  varying vec2 vUv;
-  void main() {
-    vec4 t = texture2D(uTex, vUv);
-    vec2 px = vec2(gl_FragCoord.x, uView.y * uPR - gl_FragCoord.y) / uPR;
-    float lens = pow(smoothstep(uLens * 1.05, uLens * .2, length(px - uMouse)), 1.5) * uHover;
-    float g = dot(t.rgb, vec3(.2126, .7152, .0722));
-    g = clamp((g - .5) * 1.5 + .5, 0., 1.);
-    gl_FragColor = vec4(vec3(g), t.a * lens * (1. - uHide));
-  }
-`
 const loadImage = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src })
 
 let STEP_NORM = 0.005
@@ -208,7 +189,7 @@ onMounted(async () => {
   try { renderer = new THREE.WebGLRenderer({ canvas: canvas.value, alpha: true, antialias: false }) }
   catch { return root.classList.add('no-webgl') }
 
-  const pts = await portraitPoints(window.innerWidth < 700 ? 7 : 5)
+  const pts = await portraitPoints(window.innerWidth < 700 ? 6 : 4)
   const N = pts.length, name = await namePoints(N, 'SuRiYa')
   const aFrom = new Float32Array(N * 3), aSeed = new Float32Array(N * 3)
   pts.forEach((p, i) => { aFrom.set(p, i * 3); aSeed.set([Math.random(), Math.random(), Math.random()], i * 3) })
@@ -221,19 +202,12 @@ onMounted(async () => {
   const u = {
     uFrom: { value: new THREE.Vector3() }, uTo: { value: new THREE.Vector3() },
     uM: { value: 1 }, uA: { value: 0 }, uB: { value: 0 }, uIntro: { value: 1 }, uTime: { value: 0 }, uScroll: { value: 0 }, uVel: { value: 0 },
-    uPR: { value: 1 }, uSpacing: { value: 4 }, uView: { value: new THREE.Vector2(1, 1) },
+    uPR: { value: 1 }, uSpacing: { value: 4 }, uDim: { value: 1 }, uView: { value: new THREE.Vector2(1, 1) },
     uMouse: { value: new THREE.Vector2(-9999, -9999) }, uHover: { value: 0 }, uLens: { value: 100 }, uColor: { value: new THREE.Color('#eeece8') },
   }
   const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false })
-  const tex = new THREE.TextureLoader().load(cutoutUrl)
-  tex.colorSpace = THREE.NoColorSpace
-  const photoMat = new THREE.ShaderMaterial({
-    uniforms: { uTex: { value: tex }, uFrom: u.uFrom, uView: u.uView, uMouse: u.uMouse, uPR: u.uPR, uHover: u.uHover, uLens: u.uLens, uAspect: { value: 704 / 1200 }, uHide: { value: 0 } },
-    vertexShader: PHOTO_VERT, fragmentShader: PHOTO_FRAG, transparent: true, depthWrite: false,
-  })
-  const photo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), photoMat); photo.frustumCulled = false; photo.renderOrder = 0
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  const points = new THREE.Points(geo, mat); points.frustumCulled = false; points.renderOrder = 1; scene.add(photo); scene.add(points)
+  const points = new THREE.Points(geo, mat); points.frustumCulled = false; points.renderOrder = 1; scene.add(points)
 
   const resize = () => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight, false)
@@ -286,7 +260,6 @@ onMounted(async () => {
     mouse.sx += (mouse.x - mouse.sx) * .22; mouse.sy += (mouse.y - mouse.sy) * .22
     u.uMouse.value.set(mouse.sx, mouse.sy)
     u.uLens.value = Math.min(110, Math.max(56, innerWidth * 0.058))
-    photoMat.uniforms.uHide.value = Math.max(u.uA.value, u.uIntro.value)
 
     if (portrait) {
       const r = portrait.getBoundingClientRect()
@@ -299,7 +272,9 @@ onMounted(async () => {
       sB += (smooth(vh * 1.05, vh * .35, r.top) - sB) * k
       u.uB.value = sB
     }
-    u.uColor.value.lerpColors(dark, light, parseFloat(root.style.getPropertyValue('--theme-t')) || 0)
+    const tt = parseFloat(root.style.getPropertyValue('--theme-t')) || 0
+    u.uDim.value = 1 - 0.55 * tt
+    u.uColor.value.lerpColors(dark, light, tt)
     renderer.render(scene, cam)
   }
   raf = requestAnimationFrame(frame)
@@ -309,7 +284,7 @@ onMounted(async () => {
     cancelAnimationFrame(raf)
     window.removeEventListener('resize', resize); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp)
     document.removeEventListener('pointerleave', onLeave)
-    geo.dispose(); mat.dispose(); photoMat.dispose(); photo.geometry.dispose(); tex.dispose(); renderer.dispose(); root.classList.remove('has-particles')
+    geo.dispose(); mat.dispose(); renderer.dispose(); root.classList.remove('has-particles')
   })
 })
 onUnmounted(() => cleanup.forEach((f) => f()))

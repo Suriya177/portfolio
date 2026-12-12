@@ -1,8 +1,10 @@
 export const profile = {
   name: 'SuRiYa',
+  fullName: 'Suriya N',
   role: 'Associate DevOps Engineer',
   tagline: 'AWS Cloud · Automation & CI/CD · Java Full Stack',
   location: 'Tamil Nadu, India',
+  city: 'Chennai, India',
   timezone: 'Asia/Kolkata',
   email: 'nsuriya177@gmail.com',
   linkedin: 'https://www.linkedin.com/in/nsuriya177',
@@ -125,3 +127,14 @@ export const offClock = {
   languages: 'English, Tamil',
   interests: ['Learning new technologies', 'Calisthenics', 'Reading books'],
 }
+
+// What the robot guide says as it flies beside each section (id = section element id)
+export const guide = [
+  { id: 'top', say: 'Hey! 👋 Welcome to my portfolio. Let’s explore together.' },
+  { id: 'about', say: 'The short version of me: DevOps, AWS and a Java full stack base.' },
+  { id: 'services', say: 'Pipelines, servers, containers. This is what I do.' },
+  { id: 'work', say: 'Real projects, shipped to production. Take a look!' },
+  { id: 'experience', say: 'My journey so far, newest first.' },
+  { id: 'awards', say: 'Three SOLVER Awards in a row. I’m proud of these!' },
+  { id: 'contact', say: 'Like what you see? Let’s build something reliable.' },
+]
